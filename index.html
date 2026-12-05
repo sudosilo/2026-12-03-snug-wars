@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rocket Builder</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --panel: #ffffff;
+    --ink: #2a2520;
+    --line: #d8d0c2;
+    --accent: #d94f1e;
+    --accent2: #e8a33d;
+    --good: #3a7d44;
+    --warn: #c2841c;
+    --bad: #b53030;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace;
+    background: var(--bg); color: var(--ink); overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  #stage {
+    position: relative; flex: 1 1 auto; min-height: 0;
+    background: #0a0606; border-bottom: 3px solid var(--line);
+  }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+  #title {
+    position: absolute; top: 10px; left: 12px;
+    color: var(--accent2); font-size: 13px; letter-spacing: 2px;
+    text-transform: uppercase; pointer-events: none;
+    text-shadow: 0 0 8px rgba(217,79,30,0.6);
+  }
+  #readout {
+    position: absolute; top: 8px; right: 10px;
+    color: #ffd27a; font-size: 11px; text-align: right;
+    pointer-events: none; line-height: 1.5;
+    text-shadow: 0 0 6px rgba(0,0,0,0.8);
+  }
+  #readout .big { font-size: 15px; color: #ffae42; }
+  #hint {
+    position: absolute; bottom: 8px; left: 12px;
+    color: #8a6f55; font-size: 10px; pointer-events: none;
+  }
+  #panel {
+    flex: 0 0 auto; background: var(--panel);
+    padding: 10px 12px 16px; overflow-y: auto; max-height: 48vh;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .presets button, .motors button {
+    flex: 1 1 auto; min-width: 56px;
+    background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 5px; font-size: 11px; font-family: inherit; cursor: pointer;
+  }
+  .presets button:active { background: var(--accent2); color: #fff; }
+  .motors button.sel { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .label-row { font-size: 10px; color: #6b5d4d; margin: 2px 0 5px; letter-spacing: 1px; }
+  #logtable { font-size: 11px; }
+  .logrow {
+    display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 1.1fr;
+    gap: 4px; padding: 6px 4px; border-bottom: 1px solid var(--line);
+    align-items: center;
+  }
+  .logrow.head { color: #6b5d4d; font-size: 9px; letter-spacing: 0.5px; border-bottom: 2px solid var(--line); }
+  .logrow .ok { color: var(--good); }
+  .logrow .bad { color: var(--bad); }
+  .logrow .hot { color: var(--accent); }
+  .ctrl { margin-bottom: 12px; }
+  .ctrl label {
+    display: flex; justify-content: space-between;
+    font-size: 11px; margin-bottom: 4px; color: #6b5d4d;
+  }
+  .ctrl label span { color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+  #fit {
+    font-size: 11px; padding: 8px 10px; border-radius: 8px;
+    background: var(--bg); margin-bottom: 12px; line-height: 1.4;
+  }
+  #launch {
+    width: 100%; padding: 14px; font-size: 15px; font-family: inherit;
+    background: var(--accent); color: #fff; border: none; border-radius: 10px;
+    cursor: pointer; letter-spacing: 1px; font-weight: bold;
+  }
+  #launch:active { background: #b53e15; }
+  #launch.flying { background: var(--good); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .toggle {
+    flex: 1 1 auto; background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 6px; font-size: 11px; font-family: inherit; cursor: pointer;
+  }
+  .toggle.on { background: #2f6fb0; color: #fff; border-color: #2f6fb0; }
+  #flight {
+    position: absolute; left: 0; right: 0; bottom: 12px;
+    display: none; flex-direction: column; gap: 8px;
+    padding: 0 14px; pointer-events: none;
+  }
+  #flight.show { display: flex; }
+  #flight .fpair { display: flex; gap: 10px; }
+  #flight button {
+    flex: 1 1 0; pointer-events: auto;
+    background: rgba(47,111,176,0.85); color: #fff;
+    border: 1px solid #9fd0ff; border-radius: 10px;
+    padding: 14px 0; font-size: 13px; font-family: inherit; font-weight: bold;
+  }
+  #flight button:active { background: #1d5a9a; }
+  #flight .fpair:last-child button { background: rgba(217,79,30,0.85); border-color: #ffae42; }
+  #flight .fpair:last-child button:active { background: #b53e15; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="title">Rocket Builder</div>
+    <div id="readout"></div>
+    <div id="hint">drag to orbit, pinch to zoom</div>
+    <div id="flight">
+      <div class="fpair">
+        <button id="f_nl">NOSE &#9664;</button>
+        <button id="f_nr">NOSE &#9654;</button>
+      </div>
+      <div class="fpair">
+        <button id="f_tl">TAIL &#9664;</button>
+        <button id="f_tr">TAIL &#9654;</button>
+      </div>
+    </div>
+  </div>
+  <div id="panel">
+    <div class="label-row">PRESET SHAPE</div>
+    <div class="row presets">
+      <button data-preset="classic">Classic</button>
+      <button data-preset="needle">Needle</button>
+      <button data-preset="heavy">Heavy</button>
+      <button data-preset="stubby">Stubby</button>
+    </div>
+    <div class="label-row">STAGE 1 MOTOR</div>
+    <div class="row motors" id="motorRow"></div>
+    <div class="label-row">STAGING</div>
+    <div class="row">
+      <button class="toggle" id="t_stage" data-on="0">Second Stage: OFF</button>
+    </div>
+    <div id="stage2wrap" style="display:none">
+      <div class="label-row">STAGE 2 MOTOR</div>
+      <div class="row motors" id="motorRow2"></div>
+    </div>
+    <div id="fit"></div>
+    <div class="grid2">
+      <div class="ctrl">
+        <label>Body Height <span id="v_height">3.0</span></label>
+        <input type="range" id="height" min="1" max="6" step="0.1" value="3">
+      </div>
+      <div class="ctrl">
+        <label>Body Width <span id="v_width">0.6</span></label>
+        <input type="range" id="width" min="0.2" max="1.4" step="0.05" value="0.6">
+      </div>
+      <div class="ctrl">
+        <label>Nose Length <span id="v_nose">1.2</span></label>
+        <input type="range" id="nose" min="0.3" max="2.5" step="0.1" value="1.2">
+      </div>
+      <div class="ctrl">
+        <label>Fin Size <span id="v_fin">0.8</span></label>
+        <input type="range" id="fin" min="0" max="1.5" step="0.05" value="0.8">
+      </div>
+      <div class="ctrl">
+        <label>Fin Count <span id="v_fins">4</span></label>
+        <input type="range" id="fins" min="0" max="6" step="1" value="4">
+      </div>
+    </div>
+    <div class="label-row">THRUSTERS (RCS)</div>
+    <div class="row" id="thrusterRow">
+      <button class="toggle" id="t_nose" data-on="0">Nose RCS: OFF</button>
+      <button class="toggle" id="t_tail" data-on="0">Tail RCS: OFF</button>
+    </div>
+    <div class="row">
+      <button class="toggle on" id="t_auto" data-on="1">Auto-Stabilize: ON</button>
+    </div>
+    <div class="label-row">SPIN STABILIZATION</div>
+    <div class="ctrl">
+      <label>Roll Spin <span id="v_spin">0.0</span></label>
+      <input type="range" id="spin" min="0" max="1" step="0.05" value="0">
+    </div>
+    <button id="launch">LAUNCH</button>
+    <div id="logwrap" style="display:none">
+      <div class="label-row" style="margin-top:14px">FLIGHT LOG <span id="logclear" style="color:var(--accent);cursor:pointer;float:right">clear</span></div>
+      <div id="logtable"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  var stage = document.getElementById('stage');
+  var readoutEl = document.getElementById('readout');
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x0a0606, 0.035);
+
+  var camera = new THREE.PerspectiveCamera(55, 1, 0.1, 300);
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  stage.appendChild(renderer.domElement);
+
+  function resize(){
+    var w = stage.clientWidth, h = stage.clientHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener('resize', resize);
+
+  var grid = new THREE.GridHelper(20, 10, 0xff3b2f, 0xaa2418);
+  grid.material.opacity = 0.9; grid.material.transparent = true;
+  scene.add(grid);
+  var glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(20, 20),
+    new THREE.MeshBasicMaterial({ color: 0x5a0f06, transparent: true, opacity: 0.5 }));
+  glowPlane.rotation.x = -Math.PI / 2; glowPlane.position.y = -0.02;
+  scene.add(glowPlane);
+
+  var rocketGroup = new THREE.Group();
+  scene.add(rocketGroup);
+
+  // ---- MOTOR DATA ----
+  // thrust/burn/dry/prop: physics. len/dia: physical engine body size.
+  // propType: 'solid' | 'bipropellant' | 'monoprop'  -> how fuel is drawn inside body
+  // bell: 'sea' (small nozzle, stage 1) | 'vac' (big nozzle, stage 2)
+  // fuel: 'solid' | 'cryo' (cryo needs a tall rocket for tankage)
+  var MOTORS = {
+    A:    { name:'A',    thrust:0.9, burn:1.2, dry:0.4, prop:0.6, fuel:'solid', len:0.7, dia:0.18, propType:'solid',        bell:'sea' },
+    C:    { name:'C',    thrust:1.6, burn:1.6, dry:0.7, prop:1.0, fuel:'solid', len:1.1, dia:0.26, propType:'solid',        bell:'sea' },
+    E:    { name:'E',    thrust:2.6, burn:2.0, dry:1.1, prop:1.6, fuel:'solid', len:1.7, dia:0.34, propType:'solid',        bell:'sea' },
+    Meth: { name:'Meth', thrust:3.4, burn:2.6, dry:1.5, prop:2.2, fuel:'cryo',  len:2.4, dia:0.42, propType:'bipropellant', bell:'sea' },
+    Vac:  { name:'Vac',  thrust:2.2, burn:3.4, dry:1.2, prop:2.0, fuel:'cryo',  len:2.2, dia:0.40, propType:'bipropellant', bell:'vac' },
+    Perox:{ name:'Perox',thrust:1.8, burn:2.2, dry:0.8, prop:1.4, fuel:'solid', len:1.4, dia:0.30, propType:'monoprop',     bell:'vac' }
+  };
+  var motorKey = 'C';        // first stage motor
+  var stage2Key = 'Vac';     // second stage motor (used when staging is on)
+
+  var staging = false;
+
+  function fillMotorRow(rowId, getKey, setKey){
+    var row = document.getElementById(rowId);
+    row.innerHTML = '';
+    Object.keys(MOTORS).forEach(function(k){
+      var b = document.createElement('button');
+      b.textContent = MOTORS[k].name;
+      if (k === getKey()) b.classList.add('sel');
+      b.addEventListener('click', function(){
+        setKey(k);
+        row.querySelectorAll('button').forEach(function(x){ x.classList.remove('sel'); });
+        b.classList.add('sel');
+        if(!flying) buildRocket(readParams());
+        updateFit();
+      });
+      row.appendChild(b);
+    });
+  }
+  fillMotorRow('motorRow', function(){return motorKey;}, function(k){motorKey=k;});
+  fillMotorRow('motorRow2', function(){return stage2Key;}, function(k){stage2Key=k;});
+
+  // ---- THRUSTER TOGGLES ----
+  var thrusters = { nose:false, tail:false };
+  function wireToggle(id, key){
+    var btn = document.getElementById(id);
+    btn.addEventListener('click', function(){
+      thrusters[key] = !thrusters[key];
+      btn.classList.toggle('on', thrusters[key]);
+      btn.textContent = (key==='nose'?'Nose RCS: ':'Tail RCS: ') + (thrusters[key]?'ON':'OFF');
+      if(!flying) buildRocket(readParams());
+    });
+  }
+  wireToggle('t_nose','nose');
+  wireToggle('t_tail','tail');
+
+  // auto-stabilize: RCS fires on its own to hold the rocket vertical.
+  // only does anything if at least one thruster is toggled on.
+  var autoStabilize = true;
+  var autoBtn = document.getElementById('t_auto');
+  autoBtn.addEventListener('click', function(){
+    autoStabilize = !autoStabilize;
+    autoBtn.classList.toggle('on', autoStabilize);
+    autoBtn.textContent = 'Auto-Stabilize: ' + (autoStabilize?'ON':'OFF');
+  });
+
+  // ---- STAGING TOGGLE ----
+  var stageBtn = document.getElementById('t_stage');
+  stageBtn.addEventListener('click', function(){
+    staging = !staging;
+    stageBtn.classList.toggle('on', staging);
+    stageBtn.textContent = 'Second Stage: ' + (staging?'ON':'OFF');
+    document.getElementById('stage2wrap').style.display = staging ? 'block' : 'none';
+    if(!flying) buildRocket(readParams());
+    updateFit();
+  });
+
+  // line materials
+  var noseMat = new THREE.LineBasicMaterial({ color: 0xff6a2a });
+
+  // ---- BELL GEOMETRY ----
+  // sea-level bell: short and narrow. vacuum bell: long and wide (low ambient
+  // pressure lets the gas expand through a much bigger nozzle).
+  function makeBell(motor, color){
+    var sea = motor.bell === 'sea';
+    var topR = motor.dia * (sea ? 1.0 : 1.1);
+    var botR = motor.dia * (sea ? 1.4 : 2.6);   // vacuum bell flares much wider
+    var hLen = motor.dia * (sea ? 0.9 : 2.2);   // and is much longer
+    var bell = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.CylinderGeometry(topR, botR, hLen, 10, 1, true)),
+      new THREE.LineBasicMaterial({ color: color }));
+    bell.userData.hLen = hLen;
+    return bell;
+  }
+
+  // ---- FUEL FLUID ----
+  // solid: one filled grain (burns center-out, drawn as concentric rings)
+  // bipropellant: two stacked fluid columns (fuel + oxidizer) that drain together
+  // monoprop: one fluid column
+  // returns a group; level 0..1 controls fill via userData updater
+  function makeFuel(motor, stageH, stageW, yBase){
+    var g = new THREE.Group();
+    var innerR = stageW * 0.6;
+    var botY = yBase + stageH * 0.06;
+    var topY = yBase + stageH * 0.94;
+    var span = topY - botY;
+
+    // helper: a filled, capped column. pivot at its base so scaling y drains from top.
+    function column(color, frac, baseOffset){
+      var h = span * frac;
+      var mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(innerR, innerR, h, 14, 1, false), // capped
+        new THREE.MeshBasicMaterial({ color:color, transparent:true, opacity:0.55 }));
+      // shift geometry so the mesh origin is at the bottom of the column
+      mesh.geometry.translate(0, h/2, 0);
+      mesh.position.y = botY + baseOffset;
+      mesh.userData.h = h; mesh.userData.base = botY + baseOffset;
+      return mesh;
+    }
+
+    if (motor.propType === 'bipropellant'){
+      var fu = column(0x33dd88, 0.5, 0);          // fuel on the bottom (green)
+      var ox = column(0x33b5ff, 0.5, span*0.5);    // oxidizer on top (blue)
+      g.add(fu); g.add(ox);
+      g.userData.update = function(level){
+        fu.scale.y = level; ox.scale.y = level;
+        ox.position.y = fu.userData.base + fu.userData.h*level; // sits on top of fuel
+      };
+    } else if (motor.propType === 'monoprop'){
+      var col = column(0xb98cff, 1.0, 0);          // single purple column
+      g.add(col);
+      g.userData.update = function(level){ col.scale.y = level; };
+    } else {
+      // solid grain: a filled core that shrinks in radius as it burns outward,
+      // plus a hollow channel up the middle. drawn as a bright filled cylinder.
+      var grain = new THREE.Mesh(
+        new THREE.CylinderGeometry(innerR, innerR, span, 14, 1, false),
+        new THREE.MeshBasicMaterial({ color:0xffb33a, transparent:true, opacity:0.6 }));
+      grain.position.y = botY + span/2;
+      g.add(grain);
+      g.userData.update = function(level){
+        // burns core-outward: radius shrinks with remaining fuel
+        var s = Math.max(0.05, level);
+        grain.scale.x = s; grain.scale.z = s;
+      };
+    }
+    return g;
+  }
+
+  // ---- STRESS COLORING ----
+  // Tag a wireframe mesh so it can be recolored per-vertex by structural stress.
+  // We store each vertex's WORLD height (local y + the mesh's y offset) so the
+  // animate loop can map height -> stress -> color while the rocket flies.
+  function makeStressable(mesh, yOffset, baseColorHex){
+    var geo = mesh.geometry;
+    var posAttr = geo.attributes.position;
+    var n = posAttr.count;
+    var colors = new Float32Array(n*3);
+    var worldY = new Float32Array(n);
+    for (var i=0;i<n;i++){ worldY[i] = posAttr.getY(i) + yOffset; }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    mesh.material.vertexColors = true;
+    mesh.material.color.setHex(0xffffff);
+    mesh.userData.stress = { worldY:worldY, baseHex:baseColorHex, n:n };
+    setMeshColor(mesh, baseColorHex);
+    return mesh;
+  }
+  function setMeshColor(mesh, hex){
+    var s=mesh.userData.stress; if(!s) return;
+    var c=new THREE.Color(hex);
+    var col=mesh.geometry.attributes.color;
+    for(var i=0;i<s.n;i++){ col.setXYZ(i, c.r, c.g, c.b); }
+    col.needsUpdate=true;
+  }
+  // green(low) -> yellow -> red(high). t in 0..1
+  function stressColor(t){
+    t=Math.max(0,Math.min(1,t));
+    var r = t<0.5 ? (t*2) : 1;
+    var g = t<0.5 ? 1 : (1-(t-0.5)*2);
+    return [r, g*0.9, 0.15];
+  }
+
+  // Recolor every stressable mesh by current stress.
+  // accelN: normalized thrust load 0..1 (engine push). bend: 0..1 bending load
+  // from leaning/tumbling. p: rocket params.
+  function applyStress(accelN, bend, p){
+    var totalH = p.height + p.nose;
+    var slender = p.height / Math.max(0.2, p.width*2);
+    var slenderFactor = 1 + Math.max(0, (slender-2)*0.15);
+    var noseDrag = (p.width*p.width) / (1 + p.nose*0.5);
+
+    rocketGroup.children.forEach(function(m){
+      var s=m.userData.stress; if(!s || !m.visible) return;
+      var col=m.geometry.attributes.color;
+      for(var i=0;i<s.n;i++){
+        // worldY was stored as local-to-rocket height (it does not drift as the
+        // rocket climbs, because it is measured inside the rocket group).
+        var frac = Math.max(0, Math.min(1, s.worldY[i]/totalH));
+        // 1) compression from thrust: full at base, zero at tip
+        var compress = (1 - frac) * accelN;
+        // 2) drag near the nose during powered flight
+        var dragLoad = noseDrag * Math.pow(frac, 2) * 1.4 * accelN;
+        // 3) bending from a lean/tumble: a beam bent sideways is most stressed
+        //    at its MIDDLE and at the base. peaks around mid-body.
+        var bendShape = 1 - Math.abs(frac - 0.45)*1.6;  // hump centered ~mid-body
+        var bendLoad = Math.max(0, bendShape) * bend * 1.3;
+        var stress = (compress + dragLoad + bendLoad) * slenderFactor;
+        var c = stressColor(stress);
+        col.setXYZ(i, c[0], c[1], c[2]);
+      }
+      col.needsUpdate=true;
+    });
+  }
+  function clearStress(){
+    rocketGroup.children.forEach(function(m){
+      if(m.userData.stress) setMeshColor(m, m.userData.stress.baseHex);
+    });
+  }
+
+  function buildRocket(p){
+    while (rocketGroup.children.length) rocketGroup.remove(rocketGroup.children[0]);
+    var radial = 12;
+    var m1 = MOTORS[motorKey];
+    var m2 = MOTORS[stage2Key];
+
+    // body splits into stage 1 (lower 55%) and stage 2 (upper 45%) when staging on
+    var s1H = staging ? p.height * 0.55 : p.height;
+    var s2H = staging ? p.height * 0.45 : 0;
+    var s1Base = 0, s2Base = s1H;
+
+    // stage 1 body
+    var body1 = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.CylinderGeometry(p.width, p.width, s1H, radial, 1, true)),
+      new THREE.LineBasicMaterial({ color: 0xffae42 }));
+    body1.position.y = s1Base + s1H/2; body1.name='body1';
+    makeStressable(body1, body1.position.y, 0xffae42);
+    rocketGroup.add(body1);
+
+    // stage 1 motor + sea-level bell at very bottom
+    var fit1 = m1.len <= s1H && m1.dia <= p.width*1.9;
+    var c1 = fit1 ? 0x66d9c0 : 0xff5a5a;
+    var motor1 = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.CylinderGeometry(m1.dia, m1.dia, m1.len, 8, 1, true)),
+      new THREE.LineBasicMaterial({ color: c1 }));
+    motor1.position.y = s1Base + m1.len/2; motor1.name='motor';
+    rocketGroup.add(motor1);
+    var bell1 = makeBell(m1, c1);
+    bell1.position.y = s1Base - bell1.userData.hLen*0.45; bell1.name='nozzle';
+    rocketGroup.add(bell1);
+    // stage 1 fuel
+    var fuel1 = makeFuel(m1, s1H, p.width, s1Base);
+    fuel1.name='fuel1'; fuel1.userData.update(1);
+    rocketGroup.add(fuel1);
+
+    // stage 2 (only when staging)
+    if (staging){
+      var body2 = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.CylinderGeometry(p.width*0.92, p.width*0.92, s2H, radial, 1, true)),
+        new THREE.LineBasicMaterial({ color: 0xffc266 }));
+      body2.position.y = s2Base + s2H/2; body2.name='body2';
+      makeStressable(body2, body2.position.y, 0xffc266);
+      rocketGroup.add(body2);
+
+      var fit2 = m2.len <= s2H && m2.dia <= p.width*1.7;
+      var c2 = fit2 ? 0x66d9c0 : 0xff5a5a;
+      var motor2 = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.CylinderGeometry(m2.dia, m2.dia, m2.len, 8, 1, true)),
+        new THREE.LineBasicMaterial({ color: c2 }));
+      motor2.position.y = s2Base + m2.len/2; motor2.name='motor2';
+      rocketGroup.add(motor2);
+      // big vacuum bell hangs below stage 2 (visible in the gap between stages)
+      var bell2 = makeBell(m2, c2);
+      bell2.position.y = s2Base - bell2.userData.hLen*0.45; bell2.name='nozzle2';
+      rocketGroup.add(bell2);
+
+      var fuel2 = makeFuel(m2, s2H, p.width*0.92, s2Base);
+      fuel2.name='fuel2'; fuel2.userData.update(1);
+      rocketGroup.add(fuel2);
+    }
+
+    // nose cone on top of whichever stage is highest
+    var topOfBody = p.height;
+    var nose = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.ConeGeometry(p.width*(staging?0.92:1.0), p.nose, radial, 1, true)),
+      new THREE.LineBasicMaterial({ color: 0xff6a2a }));
+    nose.position.y = topOfBody + p.nose/2;
+    nose.name='nose';
+    makeStressable(nose, nose.position.y, 0xff6a2a);
+    rocketGroup.add(nose);
+
+    for (var i = 0; i < p.fins; i++){
+      var ang = (i / p.fins) * Math.PI * 2;
+      var s = new THREE.Shape();
+      s.moveTo(0,0); s.lineTo(0,p.fin); s.lineTo(p.fin*0.9,0); s.lineTo(0,0);
+      var fin = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.ShapeGeometry(s)),
+        new THREE.LineBasicMaterial({ color: 0xffd27a }));
+      fin.position.set(Math.cos(ang)*p.width, 0, Math.sin(ang)*p.width);
+      fin.rotation.y = -ang;
+      rocketGroup.add(fin);
+    }
+
+    // ---- RCS THRUSTER NOZZLES (drawn when enabled) ----
+    function rcsNozzle(yPos, nm){
+      var noz = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.ConeGeometry(p.width*0.3, p.width*0.6, 6, 1, true)),
+        new THREE.LineBasicMaterial({ color: 0x9fd0ff }));
+      noz.position.set(p.width, yPos, 0);
+      noz.rotation.z = Math.PI/2;
+      noz.name = nm;
+      rocketGroup.add(noz);
+    }
+    if (thrusters.nose) rcsNozzle(p.height*0.85, 'rcsNose');
+    if (thrusters.tail) rcsNozzle(p.height*0.15, 'rcsTail');
+
+    var exGeo = new THREE.BufferGeometry();
+    var count = 120, pos = new Float32Array(count*3);
+    for (var j=0;j<count;j++){
+      pos[j*3]=(Math.random()-0.5)*p.width*1.4;
+      pos[j*3+1]=-Math.random()*0.5;
+      pos[j*3+2]=(Math.random()-0.5)*p.width*1.4;
+    }
+    exGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    var exhaust = new THREE.Points(exGeo, new THREE.PointsMaterial({ color:0xffd24a, size:0.08 }));
+    exhaust.name='exhaust'; exhaust.visible=false;
+    rocketGroup.add(exhaust);
+
+    // wind streamlines (vertical: air falls top to bottom past the climbing rocket)
+    var wsGeo = new THREE.BufferGeometry();
+    var wc = 90, wpos = new Float32Array(wc*3);
+    for (var w=0; w<wc; w++){
+      wpos[w*3]   = (Math.random()-0.5)*4;
+      wpos[w*3+1] = (p.height+p.nose) + Math.random()*8;
+      wpos[w*3+2] = (Math.random()-0.5)*4;
+    }
+    wsGeo.setAttribute('position', new THREE.BufferAttribute(wpos,3));
+    var wind = new THREE.Points(wsGeo, new THREE.PointsMaterial({ color:0x9fd0ff, size:0.06 }));
+    wind.name='wind'; wind.visible=false;
+    rocketGroup.add(wind);
+
+    rocketGroup.userData.totalHeight = p.height + p.nose;
+    rocketGroup.userData.s1Base = s1Base;
+    rocketGroup.userData.s2Base = s2Base;
+  }
+
+  var presets = {
+    classic:{ height:3.0, width:0.6, nose:1.2, fin:0.8, fins:4 },
+    needle: { height:5.0, width:0.3, nose:1.8, fin:0.4, fins:3 },
+    heavy:  { height:3.5, width:1.1, nose:1.0, fin:1.3, fins:6 },
+    stubby: { height:1.6, width:1.0, nose:0.6, fin:0.9, fins:4 }
+  };
+
+  var ids=['height','width','nose','fin','fins'];
+  function readParams(){
+    return {
+      height:+document.getElementById('height').value,
+      width:+document.getElementById('width').value,
+      nose:+document.getElementById('nose').value,
+      fin:+document.getElementById('fin').value,
+      fins:+document.getElementById('fins').value
+    };
+  }
+  function syncLabels(){
+    document.getElementById('v_height').textContent=(+document.getElementById('height').value).toFixed(1);
+    document.getElementById('v_width').textContent=(+document.getElementById('width').value).toFixed(2);
+    document.getElementById('v_nose').textContent=(+document.getElementById('nose').value).toFixed(1);
+    document.getElementById('v_fin').textContent=(+document.getElementById('fin').value).toFixed(2);
+    document.getElementById('v_fins').textContent=document.getElementById('fins').value;
+    document.getElementById('v_spin').textContent=(+document.getElementById('spin').value).toFixed(2);
+  }
+  document.getElementById('spin').addEventListener('input', function(){
+    document.getElementById('v_spin').textContent=(+this.value).toFixed(2);
+  });
+
+  // ---- DESIGN MATH (toy estimates, not real physics) ----
+  function analyze(){
+    var p = readParams();
+    var m = MOTORS[motorKey];
+
+    // structure mass grows with size
+    var structure = (p.height*p.width + p.nose*p.width*0.5 + p.fin*p.fins*0.15);
+
+    // cryo fit: needs tall rocket. short rocket = lost propellant to poor tankage
+    var cryoPenalty = 0;
+    if (m.fuel === 'cryo'){
+      var need = 3.2; // min height for good cryo tankage
+      if (p.height < need) cryoPenalty = (need - p.height) / need; // 0..1
+    }
+    var usableProp = m.prop * (1 - cryoPenalty * 0.8);
+
+    // proportion penalty: heavy motor on a stubby/poorly finned rocket
+    var slender = p.height / Math.max(0.2, p.width*2); // higher = more slender
+    var propPenalty = 0;
+    if (m.dry > 1.0 && slender < 2.5) propPenalty = (2.5 - slender) * 0.15 * m.dry;
+
+    var totalMass = structure + m.dry + usableProp + Math.max(0, propPenalty);
+
+    // total impulse-ish, then a crude altitude estimate
+    var impulse = m.thrust * m.burn * (usableProp / m.prop);
+    var twr = m.thrust / Math.max(0.3, totalMass); // thrust-to-weight
+    // altitude scales with impulse and twr, penalized by drag (frontal area)
+    var frontal = Math.PI * p.width * p.width;
+    var noseFactor = 1 / (1 + p.nose*0.4); // sharper nose = less drag
+    var drag = frontal * noseFactor;
+    var altitude = (impulse * twr * 60) / (1 + drag*1.5);
+
+    // stability: fins behind center of mass = stable. more/bigger fins better.
+    var finArea = p.fin * p.fins;
+    var stability = finArea - p.width*2; // crude margin
+    var stable = stability > 0.3;
+
+    // second stage adds impulse if staging is on
+    var m2 = MOTORS[stage2Key];
+    var stageBonus = 0;
+    if (staging){
+      var s2Usable = m2.prop;
+      var s2Impulse = m2.thrust * m2.burn;
+      // upper stage is light (no stage-1 mass), so its impulse is very effective
+      stageBonus = (s2Impulse * 90) / (1 + drag);
+    }
+    altitude += stageBonus;
+
+    return {
+      p:p, m:m, m2:m2, staging:staging, totalMass:totalMass, usableProp:usableProp, cryoPenalty:cryoPenalty,
+      twr:twr, altitude:Math.max(0, altitude), drag:drag, frontal:frontal,
+      noseFactor:noseFactor, stability:stability, stable:stable, twrOK: twr > 1
+    };
+  }
+
+  function updateFit(){
+    var a = analyze();
+    var fit = document.getElementById('fit');
+    var mo = a.m;
+    var fillPct = Math.round((mo.len / a.p.height) * 100);
+    var diaPct = Math.round((mo.dia / (a.p.width*1.9)) * 100);
+    var notes = [];
+    if (mo.len > a.p.height) notes.push('<span style="color:var(--bad)">Motor is longer than the body: it sticks out. Raise Body Height.</span>');
+    if (mo.dia > a.p.width*1.9) notes.push('<span style="color:var(--bad)">Motor is wider than the body: widen the rocket.</span>');
+    if (a.cryoPenalty > 0.05) notes.push('<span style="color:var(--bad)">Cryo motor needs a taller rocket: tankage poor, propellant wasted.</span>');
+    if (!a.twrOK) notes.push('<span style="color:var(--warn)">Thrust-to-weight under 1: may not climb well.</span>');
+    if (!a.stable) notes.push('<span style="color:var(--warn)">Low stability: add fin size or count.</span>');
+    if (notes.length === 0) notes.push('<span style="color:var(--good)">Good fit. Ready to launch.</span>');
+    fit.innerHTML =
+      'Motor '+mo.name+' ('+mo.fuel+') &nbsp; TWR '+a.twr.toFixed(2)+
+      ' &nbsp; mass '+a.totalMass.toFixed(2)+'<br>'+
+      'fills '+fillPct+'% of body length, '+diaPct+'% of width<br>'+
+      'est. altitude '+Math.round(a.altitude)+' m<br>'+ notes.join('<br>');
+  }
+
+  function rebuild(){ syncLabels(); if(!flying){ buildRocket(readParams()); updateFit(); } }
+
+  ids.forEach(function(id){ document.getElementById(id).addEventListener('input', rebuild); });
+  document.querySelectorAll('.presets button').forEach(function(b){
+    b.addEventListener('click', function(){
+      var p=presets[b.dataset.preset];
+      document.getElementById('height').value=p.height;
+      document.getElementById('width').value=p.width;
+      document.getElementById('nose').value=p.nose;
+      document.getElementById('fin').value=p.fin;
+      document.getElementById('fins').value=p.fins;
+      rebuild();
+    });
+  });
+
+  // ---- LAUNCH + FLIGHT TEST ----
+  var flying=false, phase='idle', velocity=0, tunnelTimer=0, current=null;
+  var tilt=0, tiltVel=0;
+  var rcsInput=0;
+  var fuel1Level=1, fuel2Level=1, activeStage=1, gustTimer=0;
+  var curAccel=0, stressAccel=0;   // per-frame accel and a smoothed value for coloring
+  var spinRate=0;                  // roll spin set at launch (0..1), spin-stabilizes
+  // ---- FLIGHT LOG ----
+  // peaks tracked live during a flight; committed as one row when the flight ends.
+  var flightLog = [];        // array of finished flights (swap for localStorage later)
+  var flightNum = 0;
+  var rec = null;            // record for the flight currently in progress
+  function newRecord(a){
+    return { n:++flightNum, peakStress:0, peakAccel:0, apogee:0, maxLean:0,
+             lostControl:false, motor:a.m.name, staged:a.staging };
+  }
+  function commitFlight(){
+    if(!rec) return;
+    flightLog.unshift(rec);   // newest first
+    rec = null;
+    renderLog();
+  }
+  function renderLog(){
+    var wrap=document.getElementById('logwrap');
+    var t=document.getElementById('logtable');
+    if(flightLog.length===0){ wrap.style.display='none'; return; }
+    wrap.style.display='block';
+    var html='<div class="logrow head"><span>flight</span><span>apogee</span><span>peak g</span><span>peak load</span><span>result</span></div>';
+    flightLog.forEach(function(f){
+      var loadClass = f.peakStress>0.9 ? 'bad' : (f.peakStress>0.6 ? 'hot' : 'ok');
+      var result = f.lostControl
+        ? '<span class="bad">tumbled</span>'
+        : '<span class="ok">flew</span>';
+      html += '<div class="logrow">'+
+        '<span>#'+f.n+(f.staged?' (2st)':'')+' '+f.motor+'</span>'+
+        '<span>'+Math.round(f.apogee)+'m</span>'+
+        '<span>'+f.peakAccel.toFixed(1)+'</span>'+
+        '<span class="'+loadClass+'">'+Math.round(f.peakStress*100)+'%</span>'+
+        result+'</div>';
+    });
+    t.innerHTML=html;
+  }
+  document.getElementById('logclear').addEventListener('click', function(){
+    flightLog=[]; renderLog();
+  });
+  var launchBtn=document.getElementById('launch');
+  var flightUI=document.getElementById('flight');
+  launchBtn.addEventListener('click', function(){
+    if (flying){ resetRocket(); return; }
+    commitFlight(); // in case a previous flight was still pending
+    flying=true; phase='boost'; velocity=0; tunnelTimer=0; tilt=0; tiltVel=0;
+    fuel1Level=1; fuel2Level=1; activeStage=1; gustTimer=0; userZoomed=false;
+    curAccel=0; stressAccel=0;
+    spinRate = +document.getElementById('spin').value;  // 0..1, locked for the flight
+    current=analyze();
+    rec=newRecord(current);
+    launchBtn.textContent='RESET'; launchBtn.classList.add('flying');
+    var ex=rocketGroup.getObjectByName('exhaust'); if(ex) ex.visible=true;
+  });
+  function resetRocket(){
+    commitFlight();
+    flying=false; phase='idle';
+    launchBtn.textContent='LAUNCH'; launchBtn.classList.remove('flying');
+    flightUI.classList.remove('show');
+    rocketGroup.position.y=0; rocketGroup.rotation.z=0; rocketGroup.rotation.x=0;
+    tilt=0; tiltVel=0; camTargetY=2; userZoomed=false;
+    buildRocket(readParams()); updateFit();
+    readoutEl.innerHTML='';
+  }
+
+  // drop the spent first stage: hide stage-1 parts so only stage 2 flies on
+  function separateStage(){
+    ['body1','motor','nozzle','fuel1','rcsTail'].forEach(function(nm){
+      var o=rocketGroup.getObjectByName(nm); if(o) o.visible=false;
+    });
+    velocity *= 1.15; // shedding dead weight gives a kick
+  }
+
+  // transition from powered boost into the steerable flight test
+  function goToTunnel(a){
+    phase='tunnel';
+    curAccel=0; // engine off: stress eases toward green as it coasts
+    var ex=rocketGroup.getObjectByName('exhaust'); if(ex) ex.visible=false;
+    var wind=rocketGroup.getObjectByName('wind'); if(wind) wind.visible=true;
+    flightUI.classList.add('show');
+    tunnelTimer=0;
+  }
+
+  // ---- FLIGHT CONTROL BUTTONS ----
+  // nose thruster pushes the top sideways; tail pushes the bottom the other way.
+  // only the thrusters you toggled ON in the build will do anything.
+  function bindThrust(id, torque, requires){
+    var btn=document.getElementById(id);
+    function fire(){ if(thrusters[requires]) rcsInput += torque; }
+    btn.addEventListener('touchstart', function(e){ e.preventDefault(); btn.dataset.held='1'; }, {passive:false});
+    btn.addEventListener('touchend', function(){ btn.dataset.held='0'; });
+    btn.addEventListener('mousedown', function(){ btn.dataset.held='1'; });
+    btn.addEventListener('mouseup', function(){ btn.dataset.held='0'; });
+    btn.addEventListener('mouseleave', function(){ btn.dataset.held='0'; });
+    btn._fire = fire; // polled in animate while held
+  }
+  bindThrust('f_nl', -0.0016, 'nose');
+  bindThrust('f_nr',  0.0016, 'nose');
+  bindThrust('f_tl',  0.0016, 'tail');
+  bindThrust('f_tr', -0.0016, 'tail');
+  function pollThrust(){
+    ['f_nl','f_nr','f_tl','f_tr'].forEach(function(id){
+      var b=document.getElementById(id);
+      if(b.dataset.held==='1') b._fire();
+    });
+  }
+
+  // camera orbit (manual)
+  var camYaw=0.6, camPitch=0.35, camDist=9;
+  var camTargetY=2;            // point the camera looks at (follows the rocket)
+  var userZoomed=false;        // user took manual zoom control; pause auto-distance
+  var dragging=false, lastX=0, lastY=0, pinchStart=0, startDist=0;
+  function setCam(){
+    var look = camTargetY;
+    camera.position.x=Math.sin(camYaw)*Math.cos(camPitch)*camDist;
+    camera.position.z=Math.cos(camYaw)*Math.cos(camPitch)*camDist;
+    camera.position.y=Math.sin(camPitch)*camDist + look;
+    camera.lookAt(0,look,0);
+  }
+  var el=renderer.domElement;
+  el.addEventListener('touchstart',function(e){
+    if(e.touches.length===1){dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}
+    else if(e.touches.length===2){
+      var dx=e.touches[0].clientX-e.touches[1].clientX, dy=e.touches[0].clientY-e.touches[1].clientY;
+      pinchStart=Math.sqrt(dx*dx+dy*dy); startDist=camDist;
+    }
+  },{passive:true});
+  el.addEventListener('touchmove',function(e){
+    if(e.touches.length===1&&dragging){
+      var x=e.touches[0].clientX,y=e.touches[0].clientY;
+      camYaw-=(x-lastX)*0.01; camPitch+=(y-lastY)*0.01;
+      camPitch=Math.max(-0.2,Math.min(1.3,camPitch)); lastX=x;lastY=y; setCam();
+    } else if(e.touches.length===2){
+      var dx=e.touches[0].clientX-e.touches[1].clientX, dy=e.touches[0].clientY-e.touches[1].clientY;
+      var d=Math.sqrt(dx*dx+dy*dy);
+      camDist=Math.max(4,Math.min(25,startDist*(pinchStart/d))); userZoomed=true; setCam();
+    }
+  },{passive:true});
+  el.addEventListener('touchend',function(){dragging=false;},{passive:true});
+  el.addEventListener('mousedown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;});
+  window.addEventListener('mousemove',function(e){
+    if(!dragging)return;
+    camYaw-=(e.clientX-lastX)*0.01; camPitch+=(e.clientY-lastY)*0.01;
+    camPitch=Math.max(-0.2,Math.min(1.3,camPitch)); lastX=e.clientX;lastY=e.clientY; setCam();
+  });
+  window.addEventListener('mouseup',function(){dragging=false;});
+  el.addEventListener('wheel',function(e){ camDist=Math.max(4,Math.min(25,camDist+e.deltaY*0.01)); userZoomed=true; setCam(); },{passive:true});
+
+  function animate(){
+    requestAnimationFrame(animate);
+
+    // ---- CAMERA FOLLOW ----
+    // while flying, look at the rocket and pull in close so it stays big on screen.
+    // when idle, ease back to the build framing. dragging still works during flight.
+    var wantLook = flying ? (rocketGroup.position.y + 2) : 2;
+    var wantDist = flying ? 6 : 9;
+    camTargetY += (wantLook - camTargetY) * 0.08;   // smooth chase
+    if(!dragging && !userZoomed) camDist += (wantDist - camDist) * 0.05;
+    setCam();
+
+    if(!flying){
+      rocketGroup.rotation.y+=0.004;
+      var mtr=rocketGroup.getObjectByName('motor');
+      var noz=rocketGroup.getObjectByName('nozzle');
+      var pulse=0.6+Math.sin(Date.now()*0.005)*0.4;
+      if(mtr) mtr.material.opacity=pulse, mtr.material.transparent=true;
+      if(noz) noz.material.opacity=pulse, noz.material.transparent=true;
+    }
+
+    if(flying && current){
+      var a=current;
+      // smooth the engine acceleration so colors shift gradually
+      stressAccel += (curAccel - stressAccel) * 0.12;
+      var accelN = Math.min(1, stressAccel*55);
+      // bending load: a lean (tilt) plus how fast it is swinging (tiltVel).
+      // a hard flip or a violent gust correction stresses the structure even
+      // with the engine off, which is what tears a real rocket apart.
+      var bend = Math.min(1.4, Math.abs(tilt)*0.7 + Math.abs(tiltVel)*55);
+      applyStress(accelN, bend, a.p);
+      // ---- track peaks for the flight log ----
+      if(rec){
+        var combinedLoad = Math.min(1, accelN + bend*0.9);  // worst stress seen
+        if(combinedLoad > rec.peakStress) rec.peakStress = combinedLoad;
+        var gNow = stressAccel * 55 * 3;                    // rough g-equivalent
+        if(gNow > rec.peakAccel) rec.peakAccel = gNow;
+        var altNow = rocketGroup.position.y * 4;
+        if(altNow > rec.apogee) rec.apogee = altNow;
+        var leanDeg = Math.abs(tilt*57);
+        if(leanDeg > rec.maxLean) rec.maxLean = leanDeg;
+        if(Math.abs(tilt) > 1.3) rec.lostControl = true;
+      }
+      // ---- ROLL SPIN ----
+      // spin set before launch rolls the rocket around its long axis all flight.
+      if(spinRate>0) rocketGroup.rotation.y += spinRate * 0.25;
+      if(phase==='boost'){
+        // burn the active stage's fuel over its burn time (~60fps frames)
+        var burnRate1 = 1 / (a.m.burn * 60);
+        var burnRate2 = 1 / (a.m2.burn * 60);
+
+        if(activeStage===1){
+          fuel1Level = Math.max(0, fuel1Level - burnRate1);
+          var f1=rocketGroup.getObjectByName('fuel1'); if(f1&&f1.userData.update) f1.userData.update(fuel1Level);
+          // lighter as fuel burns -> more acceleration near the end
+          var massNow = a.totalMass - a.usableProp*(1-fuel1Level);
+          var accel1 = a.m.thrust * 0.012 / Math.max(0.3, massNow);
+          velocity += accel1; curAccel = accel1;
+          if(fuel1Level<=0){
+            if(a.staging){ separateStage(); activeStage=2; }
+            else { goToTunnel(a); }
+          }
+        } else {
+          fuel2Level = Math.max(0, fuel2Level - burnRate2);
+          var f2=rocketGroup.getObjectByName('fuel2'); if(f2&&f2.userData.update) f2.userData.update(fuel2Level);
+          var accel2 = a.m2.thrust * 0.012 / 1.0;
+          velocity += accel2; curAccel = accel2; // upper stage is light
+          if(fuel2Level<=0) goToTunnel(a);
+        }
+
+        rocketGroup.position.y += velocity;
+        rocketGroup.rotation.z = a.stable ? Math.sin(Date.now()*0.005)*0.01 : Math.sin(Date.now()*0.02)*0.08;
+
+        var ex=rocketGroup.getObjectByName('exhaust');
+        if(ex){
+          var arr=ex.geometry.attributes.position.array;
+          for(var i=0;i<arr.length;i+=3){
+            arr[i+1]-=0.05;
+            if(arr[i+1]<-1.2){ arr[i+1]=0; arr[i]=(Math.random()-0.5)*a.p.width*1.4; arr[i+2]=(Math.random()-0.5)*a.p.width*1.4; }
+          }
+          ex.geometry.attributes.position.needsUpdate=true;
+        }
+        var stageLabel = a.staging ? ('stage '+activeStage+' burn') : 'boosting';
+        var lvl = activeStage===1 ? fuel1Level : fuel2Level;
+        readoutEl.innerHTML='<div class="big">'+Math.round(rocketGroup.position.y*4)+' m</div>'+
+          stageLabel+'<br>fuel '+Math.round(lvl*100)+'%<br>'+
+          '<span style="color:#9fff9f">stress</span> low&rarr;<span style="color:#ff7a5a">high</span>';
+      } else if(phase==='tunnel'){
+        // FLIGHT TEST: vertical airstream falls past the rocket, you steer with RCS.
+        tunnelTimer++;
+        rcsInput=0; pollThrust();
+
+        // vertical wind: particles fall downward (top to bottom)
+        var wind=rocketGroup.getObjectByName('wind');
+        if(wind){
+          var w=wind.geometry.attributes.position.array;
+          var topY=a.p.height+a.p.nose;
+          for(var k=0;k<w.length;k+=3){
+            w[k+1]-=0.22;                                  // fall down
+            w[k]  +=Math.sin(tunnelTimer*0.05+w[k+1])*0.01; // slight drift around body
+            if(w[k+1] < -1.5){ w[k+1]=topY+Math.random()*8; w[k]=(Math.random()-0.5)*4; w[k+2]=(Math.random()-0.5)*4; }
+          }
+          wind.geometry.attributes.position.needsUpdate=true;
+        }
+
+        // ---- WIND GUSTS ----
+        // every so often a sideways gust hits. stable rockets shrug it off,
+        // unstable ones can get knocked into a tumble. RCS has to correct.
+        gustTimer--;
+        var gustHit = 0;
+        if(gustTimer <= 0){
+          gustHit = (Math.random()-0.5) * 0.06 * (1 - spinRate*0.6); // spin shrugs gusts off
+          tiltVel += gustHit;
+          gustTimer = 80 + Math.random()*120;     // next gust in ~1.5-3s
+        }
+
+        // ---- TILT DYNAMICS ----
+        var restoring = a.stability * 0.0009;
+        // SPIN STABILIZATION: a spinning body resists tipping (angular momentum
+        // holds its axis). spin adds a restoring push toward vertical and damps
+        // the disturbing forces, so a higher spin setting flies straighter.
+        restoring += spinRate * 0.0018;
+        tiltVel += -tilt * restoring;
+        if(!a.stable){
+          // spin reduces how much the instability kick can build up
+          var kick = (Math.sin(tunnelTimer*0.3)+ (Math.random()-0.5)) * (-a.stability) * 0.0008;
+          tiltVel += kick * (1 - spinRate*0.7);
+        }
+
+        // ---- AUTO-STABILIZE (RCS autopilot) ----
+        // PD controller: fire to cancel both the lean (tilt) and how fast it is
+        // swinging (tiltVel). authority depends on how many thrusters are on.
+        var autoFiring = false;
+        var nThr = (thrusters.nose?1:0) + (thrusters.tail?1:0);
+        if(autoStabilize && nThr>0){
+          var authority = 0.0016 * nThr;           // matches manual button strength
+          var correction = (-tilt*0.9 - tiltVel*9) ; // desired push, PD form
+          // clamp to what the thrusters can actually deliver this frame
+          correction = Math.max(-authority, Math.min(authority, correction));
+          tiltVel += correction;
+          autoFiring = Math.abs(correction) > authority*0.05;
+        }
+
+        tiltVel += rcsInput;                       // manual input stacks on top
+        tiltVel *= 0.985;
+        tilt += tiltVel;
+
+        // apply lean; full tumble if it goes past ~75 degrees
+        rocketGroup.rotation.z = tilt;
+        var spinning = Math.abs(tilt) > 1.3;
+        if(spinning) rocketGroup.rotation.y += tiltVel*8 + 0.05;
+
+        // fire any active RCS nozzle: brighten it (manual press OR autopilot)
+        var rn=rocketGroup.getObjectByName('rcsNose'), rt=rocketGroup.getObjectByName('rcsTail');
+        var firing = (rcsInput!==0) || autoFiring;
+        if(rn){ rn.material.color.setHex(thrusters.nose && firing ? 0xffffff : 0x9fd0ff); }
+        if(rt){ rt.material.color.setHex(thrusters.tail && firing ? 0xffffff : 0x9fd0ff); }
+
+        var state = spinning
+          ? '<span style="color:#ff9f9f">OUT OF CONTROL</span>'
+          : (a.stable ? '<span style="color:#9fff9f">stable</span>' : '<span style="color:#ffd27a">fighting it</span>');
+        var gustNote = Math.abs(gustHit)>0 ? '<br><span style="color:#9fd0ff">GUST</span>' : '';
+        var loadNote = bend>0.6 ? '<br><span style="color:#ff7a5a">HIGH STRUCTURAL LOAD</span>' : '';
+        var autoNote = (autoFiring) ? '<br><span style="color:#9fd0ff">AUTO RCS</span>' : '';
+        var spinNote = (spinRate>0) ? '<br><span style="color:#9fd0ff">SPIN '+Math.round(spinRate*100)+'%</span>' : '';
+        readoutEl.innerHTML=
+          '<div class="big">FLIGHT TEST</div>'+
+          'apogee '+Math.round(a.altitude)+' m<br>'+
+          'drag '+a.drag.toFixed(2)+'<br>'+
+          'lean '+Math.round(tilt*57)+'&deg;<br>'+
+          state + gustNote + loadNote + autoNote + spinNote;
+      }
+    }
+    renderer.render(scene,camera);
+  }
+
+  resize(); setCam(); syncLabels(); buildRocket(readParams()); updateFit(); animate();
+})();
+</script>
+</body>
+</html>
